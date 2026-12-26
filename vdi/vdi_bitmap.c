@@ -207,7 +207,8 @@ static void refuse(void)
 
 /*
  * v_opnbm: 100, sub-opcode 1.  intin[0..10] are the work_in of
- * v_opnvwk, intin[11..12] the size less one (0: the screen's), [13..14]
+ * v_opnvwk, intin[11..12] the size less one (0: that of the MFDB if it
+ * has memory, or else the screen's), [13..14]
  * the size of a pixel in microns (0: the screen's), [15..16] the number of
  * colours, [17] the planes, [18] the pixel format and [19] the bit order
  * of EdDI 1.1.  CONTRL[7..8] points to an MFDB, which gets the memory
@@ -217,7 +218,7 @@ static void open_eddi(void)
 {
     const WORD *in = INTIN;
     LONG planes = v_planes;
-    LONG colors, width, height;
+    LONG colors, width, height, wbytes;
     WORD pw, ph;
     FDB *mfdb;
     Vwk *base, *vwk;
@@ -239,9 +240,24 @@ static void open_eddi(void)
     if (in[11] < 0 || in[12] < 0)
         { refuse(); return; }
 
-    width = in[11] ? (LONG)in[11] + 1 : (LONG)DEV_TAB[0] + 1;
-    height = in[12] ? (LONG)in[12] + 1 : (LONG)DEV_TAB[1] + 1;
-    if (!bm_build(&bm, width, height, (UBYTE *)mfdb->fd_addr, 0))
+    width = (LONG)DEV_TAB[0] + 1;
+    height = (LONG)DEV_TAB[1] + 1;
+    wbytes = 0;
+    if (mfdb->fd_addr)          /* the caller's memory is as large as its MFDB says */
+    {
+        if (mfdb->fd_w > 0)
+            width = mfdb->fd_w;
+        if (mfdb->fd_h > 0)
+            height = mfdb->fd_h;
+        /* lines may be longer than the width needs */
+        if (in[11] == 0 && mfdb->fd_wdwidth > (width + 15) / 16)
+            wbytes = (LONG)mfdb->fd_wdwidth * 2 * planes;
+    }
+    if (in[11])
+        width = (LONG)in[11] + 1;
+    if (in[12])
+        height = (LONG)in[12] + 1;
+    if (!bm_build(&bm, width, height, (UBYTE *)mfdb->fd_addr, wbytes))
         { refuse(); return; }
 
     pixel_size_of(base, &pw, &ph);
